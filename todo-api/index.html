@@ -1,0 +1,442 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Go + Postgres Todo App (JWT Auth)</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --card-bg: #1e293b;
+      --text: #f8fafc;
+      --text-muted: #94a3b8;
+      --accent: #38bdf8;
+      --accent-hover: #0284c7;
+      --danger: #ef4444;
+      --border: #334155;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+
+    body {
+      background-color: var(--bg);
+      color: var(--text);
+      display: flex;
+      justify-content: center;
+      padding: 2rem 1rem;
+      min-height: 100vh;
+    }
+
+    .container {
+      width: 100%;
+      max-width: 600px;
+    }
+
+    .header-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 1.5rem;
+    }
+
+    h1 {
+      font-size: 1.8rem;
+      font-weight: 700;
+      color: var(--accent);
+    }
+
+    p.subtitle {
+      color: var(--text-muted);
+      margin-bottom: 1.5rem;
+      font-size: 0.95rem;
+    }
+
+    .card {
+      background: var(--card-bg);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 1.5rem;
+      margin-bottom: 1.5rem;
+      box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.2);
+    }
+
+    .form-group {
+      display: flex;
+      flex-direction: column;
+      gap: 0.75rem;
+    }
+
+    input, textarea {
+      width: 100%;
+      padding: 0.75rem 1rem;
+      background: #0f172a;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      color: var(--text);
+      font-size: 0.95rem;
+    }
+
+    input:focus, textarea:focus {
+      outline: 2px solid var(--accent);
+      border-color: transparent;
+    }
+
+    button.btn-primary {
+      background: var(--accent);
+      color: #0f172a;
+      border: none;
+      padding: 0.75rem 1.5rem;
+      border-radius: 8px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.2s ease;
+    }
+
+    button.btn-primary:hover {
+      background: var(--accent-hover);
+    }
+
+    .btn-link {
+      background: none;
+      border: none;
+      color: var(--accent);
+      cursor: pointer;
+      font-size: 0.9rem;
+      text-decoration: underline;
+      margin-top: 0.5rem;
+    }
+
+    .btn-logout {
+      background: transparent;
+      border: 1px solid var(--border);
+      color: var(--text-muted);
+      padding: 0.4rem 0.8rem;
+      border-radius: 6px;
+      cursor: pointer;
+      font-size: 0.85rem;
+    }
+
+    .btn-logout:hover {
+      color: var(--danger);
+      border-color: var(--danger);
+    }
+
+    .todo-list {
+      display: flex;
+      flex-direction: column;
+      gap: 0.75rem;
+    }
+
+    .todo-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: var(--card-bg);
+      border: 1px solid var(--border);
+      padding: 1rem;
+      border-radius: 10px;
+    }
+
+    .todo-left {
+      display: flex;
+      align-items: center;
+      gap: 0.9rem;
+      flex: 1;
+    }
+
+    .todo-left input[type="checkbox"] {
+      width: 18px;
+      height: 18px;
+      cursor: pointer;
+      accent-color: var(--accent);
+    }
+
+    .todo-details {
+      display: flex;
+      flex-direction: column;
+      gap: 0.2rem;
+    }
+
+    .todo-title {
+      font-weight: 600;
+      font-size: 1rem;
+    }
+
+    .todo-desc {
+      font-size: 0.85rem;
+      color: var(--text-muted);
+    }
+
+    .completed .todo-title {
+      text-decoration: line-through;
+      color: var(--text-muted);
+    }
+
+    .btn-delete {
+      background: transparent;
+      border: 1px solid var(--border);
+      color: var(--danger);
+      padding: 0.4rem 0.8rem;
+      border-radius: 6px;
+      cursor: pointer;
+      font-size: 0.85rem;
+    }
+
+    .btn-delete:hover {
+      background: var(--danger);
+      color: #fff;
+    }
+
+    .empty-state {
+      text-align: center;
+      color: var(--text-muted);
+      padding: 2rem;
+    }
+
+    .hidden {
+      display: none !important;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <!-- Auth Section -->
+    <div id="authSection" class="card">
+      <h2 id="authTitle" style="margin-bottom: 1rem; font-size: 1.3rem;">Login</h2>
+      <form id="authForm" class="form-group">
+        <input type="email" id="authEmail" placeholder="Email" required />
+        <input type="password" id="authPassword" placeholder="Password (min 6 chars)" required />
+        <button type="submit" id="authSubmitBtn" class="btn-primary">Sign In</button>
+      </form>
+      <button id="toggleAuthMode" class="btn-link">Don't have an account? Register</button>
+    </div>
+
+    <!-- App Dashboard (Protected) -->
+    <div id="appSection" class="hidden">
+      <div class="header-row">
+        <div>
+          <h1>My Tasks</h1>
+          <p id="userGreeting" class="subtitle" style="margin-bottom: 0;"></p>
+        </div>
+        <button id="logoutBtn" class="btn-logout">Sign Out</button>
+      </div>
+
+      <div class="card">
+        <form id="todoForm" class="form-group">
+          <input type="text" id="todoTitle" placeholder="Task title" required />
+          <textarea id="todoDescription" rows="2" placeholder="Description (optional)"></textarea>
+          <button type="submit" class="btn-primary">Add Task</button>
+        </form>
+      </div>
+
+      <div class="todo-list" id="todoList">
+        <div class="empty-state">Loading tasks...</div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const BASE_URL = "http://localhost:8080";
+    let isRegisterMode = false;
+
+    // Elements
+    const authSection = document.getElementById("authSection");
+    const appSection = document.getElementById("appSection");
+    const authForm = document.getElementById("authForm");
+    const authTitle = document.getElementById("authTitle");
+    const authSubmitBtn = document.getElementById("authSubmitBtn");
+    const toggleAuthMode = document.getElementById("toggleAuthMode");
+    const userGreeting = document.getElementById("userGreeting");
+    const logoutBtn = document.getElementById("logoutBtn");
+
+    const todoForm = document.getElementById("todoForm");
+    const todoList = document.getElementById("todoList");
+    const todoTitle = document.getElementById("todoTitle");
+    const todoDesc = document.getElementById("todoDescription");
+
+    function getToken() {
+      return localStorage.getItem("token");
+    }
+
+    function setSession(token, email) {
+      localStorage.setItem("token", token);
+      localStorage.setItem("userEmail", email);
+      checkAuthState();
+    }
+
+    function clearSession() {
+      localStorage.removeItem("token");
+      localStorage.removeItem("userEmail");
+      checkAuthState();
+    }
+
+    // Toggle between Login and Register
+    toggleAuthMode.addEventListener("click", () => {
+      isRegisterMode = !isRegisterMode;
+      if (isRegisterMode) {
+        authTitle.innerText = "Create Account";
+        authSubmitBtn.innerText = "Register";
+        toggleAuthMode.innerText = "Already have an account? Login";
+      } else {
+        authTitle.innerText = "Login";
+        authSubmitBtn.innerText = "Sign In";
+        toggleAuthMode.innerText = "Don't have an account? Register";
+      }
+    });
+
+    // Auth Submission
+    authForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const email = document.getElementById("authEmail").value.trim();
+      const password = document.getElementById("authPassword").value.trim();
+      const endpoint = isRegisterMode ? "/register" : "/login";
+
+      try {
+        const res = await fetch(`${BASE_URL}${endpoint}`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ email, password })
+        });
+
+        const data = await res.json();
+        if (res.ok) {
+          authForm.reset();
+          setSession(data.token, data.user.email);
+        } else {
+          alert("Auth Error: " + (data.error || "Failed to authenticate"));
+        }
+      } catch (err) {
+        alert("Server unreachable");
+      }
+    });
+
+    // Logout
+    logoutBtn.addEventListener("click", clearSession);
+
+    // Switch screens based on login state
+    function checkAuthState() {
+      const token = getToken();
+      if (token) {
+        authSection.classList.add("hidden");
+        appSection.classList.remove("hidden");
+        userGreeting.innerText = `Logged in as ${localStorage.getItem("userEmail")}`;
+        fetchTodos();
+      } else {
+        authSection.classList.remove("hidden");
+        appSection.classList.add("hidden");
+      }
+    }
+
+    // Authenticated API request helper
+    async function apiRequest(endpoint, options = {}) {
+      const token = getToken();
+      const headers = {
+        "Content-Type": "application/json",
+        "Authorization": `Bearer ${token}`,
+        ...options.headers
+      };
+
+      const res = await fetch(`${BASE_URL}${endpoint}`, { ...options, headers });
+      if (res.status === 401) {
+        clearSession();
+        throw new Error("Session expired");
+      }
+      return res;
+    }
+
+    // Fetch todos
+    // Fetch todos
+    async function fetchTodos() {
+       try {
+    const res = await apiRequest("/todos");
+    const result = await res.json();
+    // Support both paginated object { data: [...] } and raw array fallback
+    const todos = Array.isArray(result) ? result : (result.data || []);
+    renderTodos(todos);
+     } catch (err) {
+    todoList.innerHTML = `<div class="empty-state">Unable to load tasks.</div>`;
+       }
+    }
+
+    // Render list
+    function renderTodos(todos) {
+      if (todos.length === 0) {
+        todoList.innerHTML = `<div class="empty-state">No tasks yet. Create one above!</div>`;
+        return;
+      }
+
+      todoList.innerHTML = "";
+      todos.forEach(todo => {
+        const item = document.createElement("div");
+        item.className = `todo-item ${todo.completed ? 'completed' : ''}`;
+        item.innerHTML = `
+          <div class="todo-left">
+            <input type="checkbox" ${todo.completed ? 'checked' : ''} onchange="toggleTodo(${todo.id}, this.checked)" />
+            <div class="todo-details">
+              <span class="todo-title">${escapeHTML(todo.title)}</span>
+              ${todo.description ? `<span class="todo-desc">${escapeHTML(todo.description)}</span>` : ''}
+            </div>
+          </div>
+          <button class="btn-delete" onclick="deleteTodo(${todo.id})">Delete</button>
+        `;
+        todoList.appendChild(item);
+      });
+    }
+
+    // Create Todo
+    todoForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const title = todoTitle.value.trim();
+      const description = todoDesc.value.trim();
+      if (!title) return;
+
+      try {
+        const res = await apiRequest("/todos", {
+          method: "POST",
+          body: JSON.stringify({ title, description })
+        });
+
+        if (res.ok) {
+          todoTitle.value = "";
+          todoDesc.value = "";
+          fetchTodos();
+        } else {
+          const err = await res.json();
+          alert("Error: " + err.error);
+        }
+      } catch (err) {}
+    });
+
+    // Toggle Todo
+    async function toggleTodo(id, completed) {
+      await apiRequest(`/todos/${id}`, {
+        method: "PUT",
+        body: JSON.stringify({ completed })
+      });
+      fetchTodos();
+    }
+
+    // Delete Todo
+    async function deleteTodo(id) {
+      const res = await apiRequest(`/todos/${id}`, { method: "DELETE" });
+      if (res.ok || res.status === 204) {
+        fetchTodos();
+      }
+    }
+
+    function escapeHTML(str) {
+      return str.replace(/[&<>'"]/g, tag => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', "'": '&#39;', '"': '&quot;'
+      }[tag] || tag));
+    }
+
+    // Initial check
+    checkAuthState();
+  </script>
+</body>
+</html>
